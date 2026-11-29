@@ -144,11 +144,18 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
         }
 
         // XML per "Otherwise, if the type attribute ends in +xml or /xml, then an xml document of this type is contained inline."
-        Some(ct) if ct.ends_with(" +xml") || ct.ends_with("/xml") => {
-            if let Ok(Some(body)) = handle_text(element) {
-                content.body = Some(body.content);
-                content.content_type = MediaTypeBuf::new(names::TEXT, names::XML);
-            }
+        Some(ct) if ct.ends_with("+xml") || ct.ends_with("/xml") => {
+            // Emit this specific mime type
+            let mime = ct.parse::<MediaTypeBuf>().map_err(|_| {
+                ParseFeedError::ParseError(ParseErrorKind::UnknownMimeType {
+                    position: element.buffer_pos,
+                    mime: ct.into(),
+                })
+            })?;
+
+            // Read the literal encoded content directly
+            content.body = element.content_as_literal_markup()?;
+            content.content_type = mime;
         }
 
         // Escaped text per "Otherwise, if the type attribute starts with text, then an escaped document of this type is contained inline." and

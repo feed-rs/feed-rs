@@ -742,17 +742,46 @@ fn check_empty_field_handling(test_data: String) {
 #[test]
 fn test_empty_summary_regression() {
     let atom = br#"<?xml version="1.0" encoding="utf-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <title>Example</title>
-  <id>https://example.com/</id>
-  <updated>2024-05-08T00:00:00Z</updated>
-  <entry>
-    <title>Post</title>
-    <id>https://example.com/post</id>
-    <updated>2024-05-08T00:00:00Z</updated>
-    <summary type="html"><![CDATA[]]></summary>
-  </entry>
-</feed>"#;
+        <feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Example</title>
+            <id>https://example.com/</id>
+            <updated>2024-05-08T00:00:00Z</updated>
+            <entry>
+                <title>Post</title>
+                <id>https://example.com/post</id>
+                <updated>2024-05-08T00:00:00Z</updated>
+                <summary type="html"><![CDATA[]]></summary>
+            </entry>
+        </feed>
+        "#;
 
     parser::parse(&atom[..]).unwrap();
+}
+
+// Regression tests for https://github.com/feed-rs/feed-rs/issues/329
+#[test]
+fn test_xml_content_type_handling() {
+    let template = r#"
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Example</title>
+            <id>https://example.com/</id>
+            <updated>2024-05-08T00:00:00Z</updated>
+            <entry>
+                <title>Post</title>
+                <id>https://example.com/post</id>
+                <updated>2024-05-08T00:00:00Z</updated>
+                <content type="$TYPE_ATTR$"><some><test>data</test></some></content>
+            </entry>
+        </feed>
+        "#;
+
+    for type_attr in vec!["application/xml", "text/xml", "application/atom+xml"] {
+        let test_data = template.replace("$TYPE_ATTR$", type_attr);
+        let actual = parser::parse(test_data.as_bytes()).unwrap();
+        assert_eq!(
+            actual.entries[0].content.as_ref().unwrap().body.as_ref().unwrap(),
+            "<some><test>data</test></some>"
+        );
+    }
 }
