@@ -758,7 +758,7 @@ fn test_empty_summary_regression() {
     parser::parse(&atom[..]).unwrap();
 }
 
-// Regression tests for https://github.com/feed-rs/feed-rs/issues/329
+// Regression test for https://github.com/feed-rs/feed-rs/issues/329
 #[test]
 fn test_xml_content_type_handling() {
     let template = r#"
@@ -784,4 +784,29 @@ fn test_xml_content_type_handling() {
             "<some><test>data</test></some>"
         );
     }
+}
+
+// Regression test for https://github.com/feed-rs/feed-rs/issues/326
+#[test]
+fn test_xml_escaped_content() {
+    let data = r#"
+        <?xml version="1.0" encoding="utf-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Example</title>
+            <id>https://example.com/</id>
+            <updated>2024-05-08T00:00:00Z</updated>
+            <entry>
+                <title>Post</title>
+                <id>https://example.com/post</id>
+                <updated>2024-05-08T00:00:00Z</updated>
+                <content type="xhtml">  <div xmlns="http://www.w3.org/1999/xhtml"><p>Use &lt;div&gt; and a &lt; b</p></div></content>
+            </entry>
+        </feed>
+        "#;
+
+    let actual = parser::parse(data.as_bytes()).unwrap();
+    assert_eq!(
+        actual.entries[0].content.as_ref().unwrap().body.as_ref().unwrap(),
+        r#"<p>Use &lt;div> and a &lt; b</p>"#
+    );
 }
