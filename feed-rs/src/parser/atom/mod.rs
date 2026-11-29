@@ -99,6 +99,11 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
     // Extract the content type so we can parse the body
     let content_type = element.attr_value("type");
 
+    // The specification states that if the "src" attribute is present, atom:content MUST be empty.
+    // But in reality, feeds supply both so we just ignore that case and build a Content element from whatever is present.
+    let mut content = Content::default();
+
+    // Process the "src" attribute if present
     if let Some(src) = element.attr_value("src") {
         // If the "src" attribute is present, the "type" attribute SHOULD be provided and MUST be a MIME media type, rather than "text", "html", or "xhtml".
         let mime = match &content_type {
@@ -115,96 +120,60 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
             }
         };
 
-        if element.content_as_text().is_some() {
-            // If the "src" attribute is present, atom:content MUST be empty.
-            // `ParseFeedError` has no appropriate error type, so use `MissingContent` which is what would have been returned before support for `src` was added.
-            return Err(ParseFeedError::ParseError(ParseErrorKind::MissingContent {
-                position: element.buffer_pos,
-                reference: "non-empty atom:content with src",
-            }));
-        }
-
-        let content = Content {
-            body: None,
-            content_type: mime,
-            src: Some(Link {
-                href: src,
-                target: None,
-                rel: None,
-                media_type: content_type,
-                href_lang: None,
-                title: None,
-                length: None,
-            }),
-            ..Default::default()
-        };
-
-        return Ok(Some(content));
+        // Emit the link
+        content.content_type = mime;
+        content.src = Some(Link {
+            href: src,
+            target: None,
+            rel: None,
+            media_type: content_type.clone(),
+            href_lang: None,
+            title: None,
+            length: None,
+        });
     }
 
     // from http://www.atomenabled.org/developers/syndication/#contentElement
     match content_type.as_deref() {
         // Should be handled as a text element per "In the most common case, the type attribute is either text, html, xhtml, in which case the content element is defined identically to other text constructs"
         Some("text") | Some("html") | Some("xhtml") | Some("text/html") | None => {
-            let buffer_pos = element.buffer_pos;
-            handle_text(element)?
-                .map(|text| {
-                    let mut content = Content::default();
-                    content.body = Some(text.content);
-                    content.content_type = text.content_type;
-                    Some(content)
-                })
-                // The text is required for a text or HTML element
-                .ok_or(ParseFeedError::ParseError(ParseErrorKind::MissingContent {
-                    position: buffer_pos,
-                    reference: "content.text",
-                }))
+            if let Ok(Some(text)) = handle_text(element) {
+                content.body = Some(text.content);
+                content.content_type = text.content_type;
+            }
         }
 
         // XML per "Otherwise, if the type attribute ends in +xml or /xml, then an xml document of this type is contained inline."
         Some(ct) if ct.ends_with(" +xml") || ct.ends_with("/xml") => {
-            let buffer_pos = element.buffer_pos;
-            handle_text(element)?
-                .map(|body| {
-                    let mut content = Content::default();
-                    content.body = Some(body.content);
-                    content.content_type = MediaTypeBuf::new(names::TEXT, names::XML);
-                    Some(content)
-                })
-                // The XML is required for an XML content element
-                .ok_or(ParseFeedError::ParseError(ParseErrorKind::MissingContent {
-                    position: buffer_pos,
-                    reference: "content.xml",
-                }))
+            if let Ok(Some(body)) = handle_text(element) {
+                content.body = Some(body.content);
+                content.content_type = MediaTypeBuf::new(names::TEXT, names::XML);
+            }
         }
 
         // Escaped text per "Otherwise, if the type attribute starts with text, then an escaped document of this type is contained inline." and
         // also handles base64 encoded document of the indicated mime type per "Otherwise, a base64 encoded document of the indicated media type is contained inline."
         Some(ct) => {
             if let Ok(mime) = ct.parse::<MediaTypeBuf>() {
-                element
-                    .content_as_text()
-                    .map(|body| {
-                        let content = Content {
-                            body: Some(body),
-                            content_type: mime,
-                            ..Default::default()
-                        };
-                        Some(content)
-                    })
-                    // The text is required for an inline text or base64 element
-                    .ok_or(ParseFeedError::ParseError(ParseErrorKind::MissingContent {
-                        position: element.buffer_pos,
-                        reference: "content.inline",
-                    }))
+                if let Some(body) = element.content_as_text() {
+                    content.body = Some(body);
+                    content.content_type = mime;
+                }
             } else {
-                Err(ParseFeedError::ParseError(ParseErrorKind::UnknownMimeType {
+                return Err(ParseFeedError::ParseError(ParseErrorKind::UnknownMimeType {
                     position: element.buffer_pos,
                     mime: ct.into(),
-                }))
+                }));
             }
         }
     }
+
+    // We need either a link or body in order for this to be considered present
+    Ok(if content.body.is_none() && content.src.is_none() {
+        None
+    } else {
+        Some(content)
+    })
 }
 
 // Handles an Atom <entry>

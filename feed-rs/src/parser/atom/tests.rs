@@ -702,27 +702,40 @@ fn test_empty_field_handling() {
                 <title>Post</title>
                 <id>https://example.com/post</id>
                 <updated>2024-05-08T00:00:00Z</updated>
-                $FIELD$
+                $TEST_CASE$
             </entry>
         </feed>
         "#;
 
     let test_cases = vec![
-        r#"<summary type="$TYPE_ATTR$"><![CDATA[]]></summary>"#,
-        r#"<summary type="$TYPE_ATTR$"></summary>"#,
-        r#"<summary type="$TYPE_ATTR$"> </summary>"#,
-        r#"<summary type="$TYPE_ATTR$">
+        r#"<$FIELD_NAME$ type="$TYPE_ATTR$"><![CDATA[]]></$FIELD_NAME$>"#,
+        r#"<$FIELD_NAME$ type="$TYPE_ATTR$"></$FIELD_NAME$>"#,
+        r#"<$FIELD_NAME$ type="$TYPE_ATTR$"> </$FIELD_NAME$>"#,
+        r#"<$FIELD_NAME$ type="$TYPE_ATTR$">
         <![CDATA[]]>
-        </summary>"#,
+        </$FIELD_NAME$>"#,
     ];
 
-    for type_attr in vec!["text", "html", "text/html", "xhtml"] {
-        for case in &test_cases {
-            let test_data = template.replace("$FIELD$", case).replace("$TYPE_ATTR$", type_attr);
-            let actual = parser::parse(test_data.as_bytes()).unwrap();
-            assert!(actual.entries[0].summary.is_none());
+    for field_name in vec!["summary", "content"] {
+        for type_attr in vec!["text", "html", "text/html", "xhtml"] {
+            let test_data = template.replace("$TEST_CASE$", &format!("<{field_name}/>"));
+            check_empty_field_handling(test_data);
+
+            for test_case in &test_cases {
+                let test_data = template
+                    .replace("$TEST_CASE$", test_case)
+                    .replace("$FIELD_NAME$", field_name)
+                    .replace("$TYPE_ATTR$", type_attr);
+                check_empty_field_handling(test_data);
+            }
         }
     }
+}
+
+fn check_empty_field_handling(test_data: String) {
+    let actual = parser::parse(test_data.as_bytes()).unwrap();
+    assert!(actual.entries[0].content.is_none());
+    assert!(actual.entries[0].summary.is_none());
 }
 
 // Regression test for https://github.com/feed-rs/feed-rs/issues/325
