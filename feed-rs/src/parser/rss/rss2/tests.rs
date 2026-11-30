@@ -807,6 +807,44 @@ fn test_media_thumbnail_standalone_regression() {
     }
 }
 
+// Verifies that iTunes elements which only set a duration or image still result in a media object
+// Regression test: 3.0 gave iTunes elements their own media object but dropped it unless it had a title, description, content,
+// texts or transcripts, so an episode with just <itunes:duration> and <itunes:image> lost both (2.4 kept them).
+#[test]
+fn test_itunes_duration_and_image_without_title_regression() {
+    let feed_with_items = |items: &str| {
+        format!(
+            r#"<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+            <channel><title>Podcast</title>{items}</channel></rss>"#
+        )
+    };
+    let with_enclosure = r#"<item><guid>with-enclosure</guid><enclosure url="https://example.com/1.mp3" length="1" type="audio/mpeg"/>
+        <itunes:duration>01:02:03</itunes:duration><itunes:image href="https://example.com/1.jpg"/></item>"#;
+    let without_enclosure =
+        r#"<item><guid>without-enclosure</guid><itunes:duration>01:02:03</itunes:duration><itunes:image href="https://example.com/2.jpg"/></item>"#;
+    let actual = parser::parse(feed_with_items(&format!("{with_enclosure}{without_enclosure}")).as_bytes()).unwrap();
+
+    for (entry, image_url) in actual.entries.iter().zip(["https://example.com/1.jpg", "https://example.com/2.jpg"]) {
+        let itunes_media_obj = entry
+            .media
+            .iter()
+            .find(|media_obj| media_obj.source == Some(MediaObjectSource::ITunes))
+            .unwrap_or_else(|| panic!("entry {} has no iTunes media object: {:?}", entry.id, entry.media));
+        assert_eq!(itunes_media_obj.duration, Some(Duration::from_secs(3723)));
+        assert_eq!(itunes_media_obj.thumbnails.len(), 1);
+        assert_eq!(itunes_media_obj.thumbnails[0].image.uri, image_url);
+    }
+
+    // The enclosure is still reported
+    let enclosure_urls: Vec<String> = actual.entries[0]
+        .media
+        .iter()
+        .flat_map(|media_obj| &media_obj.content)
+        .filter_map(|content| content.url.as_ref().map(|url| url.to_string()))
+        .collect();
+    assert_eq!(enclosure_urls, ["https://example.com/1.mp3"]);
+}
+
 // Verifies we correctly extract iTunes season and episode objects
 #[test]
 fn test_itunes_episode_season() {
