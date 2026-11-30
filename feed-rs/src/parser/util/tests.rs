@@ -76,6 +76,26 @@ fn test_parse_npt_overflow() {
     assert_eq!(parse_npt(u64::MAX.to_string().as_str()), Some(Duration::from_secs(u64::MAX)));
 }
 
+// Verify every <itunes:duration> form Apple allows, including MM:SS and M:SS which NPT lacks
+// Regression test: "26:53" was parsed by parse_npt as 26 seconds
+#[test]
+fn test_parse_itunes_duration() {
+    assert_eq!(parse_itunes_duration("26:53"), Some(Duration::from_secs(26 * 60 + 53)));
+    assert_eq!(parse_itunes_duration("5:00"), Some(Duration::from_secs(300)));
+    assert_eq!(parse_itunes_duration("00:59"), Some(Duration::from_secs(59)));
+    assert_eq!(parse_itunes_duration("90:00"), Some(Duration::from_secs(5400)));
+    assert_eq!(parse_itunes_duration(" 16:11\n"), Some(Duration::from_secs(16 * 60 + 11)));
+    assert_eq!(parse_itunes_duration("1:02:03"), Some(Duration::from_secs(3723)));
+    assert_eq!(parse_itunes_duration("01:02:03"), Some(Duration::from_secs(3723)));
+    assert_eq!(parse_itunes_duration("754"), Some(Duration::from_secs(754)));
+    assert_eq!(parse_itunes_duration("754.5"), Some(Duration::from_millis(754500)));
+
+    // Out of range parts are clamped rather than panicking, as with parse_npt
+    assert_eq!(parse_itunes_duration("99999999999999999999999:05"), Some(Duration::from_secs(5)));
+    assert_eq!(parse_itunes_duration("1:75"), Some(Duration::from_secs(60 + 59)));
+    assert_eq!(parse_itunes_duration("\u{661}:\u{660}\u{662}"), None);
+}
+
 // Verify NPT times containing non-ASCII (Unicode) digits are handled without a panic
 // Regression test: \d matched Unicode digits which then failed to parse as numbers
 #[test]

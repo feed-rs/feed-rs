@@ -227,6 +227,24 @@ pub(crate) fn parse_npt(text: &str) -> Option<Duration> {
     None
 }
 
+/// Parses an `<itunes:duration>`, which Apple allows as `HH:MM:SS`, `H:MM:SS`, `MM:SS`, `M:SS` or a number of seconds.
+/// NPT (see [`parse_npt`]) covers all of these except `MM:SS` and `M:SS`, which it would read as just the minutes, taken as seconds.
+pub(crate) fn parse_itunes_duration(text: &str) -> Option<Duration> {
+    static MMSS: OnceLock<Regex> = OnceLock::new();
+    let mmss = MMSS.get_or_init(|| {
+        // Anchored so that H:MM:SS is left to parse_npt; ASCII digits only, as in parse_npt
+        Regex::new(r"^(?P<m>[0-9]+):(?P<s>[0-9]{2})$").unwrap()
+    });
+    let text = text.trim();
+    if let Some(captures) = mmss.captures(text) {
+        // Clamp to reasonable values, as parse_npt does
+        let seconds = captures["s"].parse::<u64>().unwrap_or(0).clamp(0, 59);
+        let minutes = captures["m"].parse::<u64>().unwrap_or(0).clamp(0, u32::MAX as u64);
+        return Some(Duration::from_secs(minutes * 60 + seconds));
+    }
+    parse_npt(text)
+}
+
 /// Generates a new UUID.
 pub(crate) fn uuid_gen() -> String {
     Uuid::new_v4().to_string()
