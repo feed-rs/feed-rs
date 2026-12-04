@@ -144,9 +144,16 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
         // Spec: 2. If the value of "type" is "html", the content of atom:content MUST NOT contain child elements and SHOULD be suitable for handling as HTML
         // Spec: 5. If the value of "type" begins with "text/" (case insensitive), the content of atom:content MUST NOT contain child elements.
         //
-        // The parser will escape the text if it contains unescaped markup
+        // Atom content needs to be returned to parser clients in the same way as other feeds (e.g. RSS2) so we need to handle escaped markup in the same way
+        // As such, the parser is expected to return literal markup (ref the RSS2 regression tests).
         Some(ct) if ct == "text" || ct == "html" || ct.starts_with("text/") => {
-            if let Some(mut text) = element.content_as_text() {
+            if let Some(mut text) = element.content_with_text_escaped() {
+                // At this point we potentially have markup
+
+                if true {
+                    unimplemented!()
+                }
+
                 // If the string contains a "<" character, we need to escape it as the expectation from clients is that the data is safe to treat as plain text
                 if text.contains('<') {
                     text = quick_xml::escape::minimal_escape(&text).into();
@@ -215,6 +222,16 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
 
         // This should be unreachable since we mapped it above to the default
         None => {}
+    }
+
+    // Trim whitespace and map empty fields to None
+    if let Some(body) = content.body {
+        let trimmed = body.trim();
+        if trimmed.is_empty() {
+            content.body = None;
+        } else {
+            content.body = Some(trimmed.to_string());
+        }
     }
 
     // We need either a link or body in order for this to be considered present

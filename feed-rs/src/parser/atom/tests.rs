@@ -260,55 +260,31 @@ fn test_example_6() {
                 .media_type("application/atom+xml"),
         )
         .title(Text::new("Release notes from feed-rs".into()))
-        .updated_parsed("2020-01-19T16:01:56+11:00")
+        .updated_parsed("2026-11-26T20:01:25+11:00")
         .entry(
             Entry::default()
-                .id("tag:github.com,2008:Repository/90976281/v0.2.0")
-                .updated_parsed("2020-01-19T16:08:59+11:00")
+                .id("tag:github.com,2008:Repository/90976281/v1.5.3")
+                .updated_parsed("2024-05-27T09:38:08+10:00")
                 .link(
-                    Link::new("https://github.com/feed-rs/feed-rs/releases/tag/v0.2.0", None)
+                    Link::new("https://github.com/feed-rs/feed-rs/releases/tag/v1.5.3", None)
                         .rel("alternate")
                         .media_type("text/html"),
                 )
-                .title(Text::new("0.2.0".into()))
+                .title(Text::new("v1.5.3".into()))
                 .content(
                     Content::default()
                         .body(
-                            r#"<p>A range of maintenance work, including:</p>
-            <ul>
-            <li>migrate to Rust 2018 edition</li>
-            <li>Align domain model around Atom spec as it is more modern+complete</li>
-            <li>Switch to event-based parser (xml-rs) to reduce peak memory usage and use of clone()</li>
-            <li>Expanded test coverage</li>
-            <li>Documentation improvements</li>
-            </ul>"#,
+                            r#"&lt;h1>Changes&lt;/h1>
+            &lt;ul>
+            &lt;li>Deprecates the &lt;code>parse_with_uri&lt;/code> method in favour of the builder. This will be removed in 2.0.0&lt;/li>
+            &lt;/ul>"#,
                         )
                         .content_type("text/html"),
                 )
                 .author(Person::parse("markpritchard").role("author"))
                 .media(
                     MediaObject::new(MediaObjectSource::MediaRSS).thumbnail(MediaThumbnail::new(
-                        Image::new("https://avatars3.githubusercontent.com/u/8234070?s=60&v=4".into())
-                            .height(30)
-                            .width(30),
-                    )),
-                ),
-        )
-        .entry(
-            Entry::default()
-                .id("tag:github.com,2008:Repository/90976281/0.1.3")
-                .updated_parsed("2017-07-07T21:47:46+10:00")
-                .link(
-                    Link::new("https://github.com/feed-rs/feed-rs/releases/tag/0.1.3", None)
-                        .rel("alternate")
-                        .media_type("text/html"),
-                )
-                .title(Text::new("0.1.3".into()))
-                .content(Content::default().body(r#"<p>Update version to 0.1.3</p>"#).content_type("text/html"))
-                .author(Person::parse("kumabook").role("author"))
-                .media(
-                    MediaObject::new(MediaObjectSource::MediaRSS).thumbnail(MediaThumbnail::new(
-                        Image::new("https://avatars1.githubusercontent.com/u/753703?s=60&v=4".into())
+                        Image::new("https://avatars.githubusercontent.com/u/8234070?s=60&v=4".into())
                             .height(30)
                             .width(30),
                     )),
@@ -630,10 +606,10 @@ fn test_atom_content_src() {
 #[test]
 fn test_example_xhtml() {
     let expected_body = r#"<p>
-While working on my <a href="https://www.redblobgames.com/articles/sdf-fonts/">SDF font guide</a>, I noticed an issue with the white space. There were some spaces missing. It's easy to work around, so I did — I added <kbd>&nbsp;</kbd> in a few places. This has been a problem for a while and I just work around it each time. After I finished the project, I decided to dig into the root cause.
+While working on my <a href="https://www.redblobgames.com/articles/sdf-fonts/">SDF font guide</a>, I noticed an issue with the white space. There were some spaces missing. It's easy to work around, so I did — I added <kbd>&amp;nbsp;</kbd> in a few places. This has been a problem for a while and I just work around it each time. After I finished the project, I decided to dig into the root cause.
 </p>
 <p>
-In this example it's ok to remove the spaces between <code></li><li></code> but it's <em>not</em> ok to remove the spaces between <code></i> <b></code>. And it's often ok to collapse multiple spaces into one, but <em>not</em> inside <code><pre></code> or <code><script></code>. It's tricky. I looked through my XSLT and found that I had kept adding more rules over the years:
+In this example it's ok to remove the spaces between <code>&lt;/li>&lt;li></code> but it's <em>not</em> ok to remove the spaces between <code>&lt;/i> &lt;b></code>. And it's often ok to collapse multiple spaces into one, but <em>not</em> inside <code>&lt;pre></code> or <code>&lt;script></code>. It's tricky. I looked through my XSLT and found that I had kept adding more rules over the years:
 </p>"#;
     let test_data = test::fixture_as_string("atom/atom_example_xhtml.xml");
     let p = parser::Builder::new().sanitize_content(false).build();
@@ -734,6 +710,9 @@ fn test_empty_field_handling() {
 
 fn check_empty_field_handling(test_data: String) {
     let actual = parser::parse(test_data.as_bytes()).unwrap();
+    if actual.entries[0].content.is_some() {
+        print!("here")
+    }
     assert!(actual.entries[0].content.is_none());
     assert!(actual.entries[0].summary.is_none());
 }
