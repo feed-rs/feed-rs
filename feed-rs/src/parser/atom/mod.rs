@@ -133,33 +133,83 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
         });
     }
 
-    // from http://www.atomenabled.org/developers/syndication/#contentElement
-    match content_type.as_deref() {
-        // Should be handled as a text element per "In the most common case, the type attribute is either text, html, xhtml, in which case the content element is defined identically to other text constructs"
-        Some("text") | Some("html") | Some("xhtml") | Some("text/html") | None => {
-            if let Ok(Some(text)) = handle_text(element) {
-                content.body = Some(text.content);
-                content.content_type = text.content_type;
+    // From https://www.rfc-editor.org/info/rfc4287/#section-4.1.3.1,
+    // If neither the type attribute nor the src attribute is provided, Atom Processors MUST behave as though the type attribute were present with a value of "text"
+    let content_type = content_type.or(Some("text/plain".into()));
+
+    // We try to follow what consumers are expecting rather than what we might receive as data or what is specifically detailed in the specification since
+    // Atom content needs to be returned to parser clients in the same way as other feeds (e.g. RSS2).
+    // For reference, this is taken from https://www.rfc-editor.org/info/rfc4287/#section-4.1.3.3
+    match content_type {
+        // From the specification:
+        //   1. If the value of "type" is "text", the content of atom:content MUST NOT contain child elements.
+        //   2. If the value of "type" is "html", the content of atom:content MUST NOT contain child elements and SHOULD be suitable for handling as HTML
+        //   5. If the value of "type" begins with "text/" (case-insensitive), the content of atom:content MUST NOT contain child elements.
+        //
+        // But of course we have feeds, and other formats (RSS2) that include elements so we need to detect escaped tags and unescape them
+        Some(ct) if ct == "text" || ct == "html" || ct.starts_with("text/") => {
+            if let Some(mut text) = element.content_with_text_escaped() {
+                // At this point we potentially have markup
+
+                // If the string contains an escaped "<" character along with ">", we need to escape it as the expectation from clients is that the data is safe to treat as plain text
+                if let Some(open_ndx) = text.find("&lt;") {
+                    if let Some(close_ndx) = text.find('>') {
+                        if close_ndx > open_ndx {
+                            if let Ok(unescaped) = quick_xml::escape::unescape(&text) {
+                                text = unescaped.into();
+                            }
+                        }
+                    }
+                }
+
+                // Try to parse the existing content type
+                let ct = match ct.as_str() {
+                    "html" => "text/html",
+                    "text" => "text/plain",
+                    _ => &ct,
+                };
+                let mime = ct.parse::<MediaTypeBuf>().unwrap_or_else(|_| MediaTypeBuf::new(names::TEXT, names::PLAIN));
+
+                content.body = Some(text);
+                content.content_type = mime;
             }
         }
 
-        // XML per "Otherwise, if the type attribute ends in +xml or /xml, then an xml document of this type is contained inline."
-        Some(ct) if ct.ends_with("+xml") || ct.ends_with("/xml") => {
-            // Emit this specific mime type
-            let mime = ct.parse::<MediaTypeBuf>().map_err(|_| {
-                ParseFeedError::ParseError(ParseErrorKind::UnknownMimeType {
-                    position: element.buffer_pos,
-                    mime: ct.into(),
-                })
-            })?;
+        // From the specification:
+        //   3. If the value of "type" is "xhtml", the content of atom:content MUST be a single XHTML div element [XHTML] and SHOULD be suitable for handling as XHTML.
+        //      The XHTML div element itself MUST NOT be considered part of the content.
+        //   4. If the value of "type" is an XML media type [RFC3023] or ends with "+xml" or "/xml" (case insensitive), the content of atom:content MAY include child elements
+        //      and SHOULD be suitable for handling as the indicated media type.
+        //
+        // In both cases, the content under the element is expected to be an XML document and the parser will return it in its original form.
+        // For the xhtml case, the parser will unwrap the <div> element if it exists (since some feeds will of course not include the div)
+        Some(ct) if ct == "xhtml" || ct.ends_with("+xml") || ct.ends_with("/xml") => {
+            // Read the XML tree
+            if let Some(mut xml) = element.content_with_text_escaped() {
+                // If this is xhtml
+                let mime;
+                if ct == "xhtml" {
+                    // Emit the XHTML mime type
+                    mime = MediaTypeBuf::new(names::APPLICATION, names::XHTML);
 
-            // Read the literal encoded content directly
-            content.body = element.content_as_literal_markup()?;
-            content.content_type = mime;
+                    // Unwrap the <div> element if it exists
+                    xml = unwrap_xhtml(xml);
+                } else {
+                    // Emit the mime type from this element
+                    mime = ct.parse::<MediaTypeBuf>().map_err(|_| {
+                        ParseFeedError::ParseError(ParseErrorKind::UnknownMimeType {
+                            position: element.buffer_pos,
+                            mime: ct,
+                        })
+                    })?;
+                }
+
+                content.body = Some(xml);
+                content.content_type = mime;
+            }
         }
 
-        // Escaped text per "Otherwise, if the type attribute starts with text, then an escaped document of this type is contained inline." and
-        // also handles base64 encoded document of the indicated mime type per "Otherwise, a base64 encoded document of the indicated media type is contained inline."
+        // Spec: 6. For all other values of "type", the content of atom:content MUST be a valid Base64 encoding, as described in [RFC3548], section 3.
         Some(ct) => {
             if let Ok(mime) = ct.parse::<MediaTypeBuf>() {
                 if let Some(body) = element.content_as_text() {
@@ -169,9 +219,22 @@ fn handle_content<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Con
             } else {
                 return Err(ParseFeedError::ParseError(ParseErrorKind::UnknownMimeType {
                     position: element.buffer_pos,
-                    mime: ct.into(),
+                    mime: ct,
                 }));
             }
+        }
+
+        // This should be unreachable since we mapped it above to the default
+        None => {}
+    }
+
+    // Trim whitespace and map empty fields to None
+    if let Some(body) = content.body {
+        let trimmed = body.trim();
+        if trimmed.is_empty() {
+            content.body = None;
+        } else {
+            content.body = Some(trimmed.to_string());
         }
     }
 
