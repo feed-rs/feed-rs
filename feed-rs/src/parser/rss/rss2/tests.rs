@@ -5,10 +5,38 @@ use mediatype::{MediaType, names};
 use url::Url;
 
 use crate::model::*;
-use crate::parser;
 use crate::parser::tests::zoned_utc;
 use crate::parser::util;
+use crate::parser::{self, ParseFeedError};
 use crate::util::test;
+
+#[test]
+fn test_rss2_mismatched_item_title_end_tag_returns_xml_error() {
+    let rss = r#"<rss version="2.0"><channel>
+        <title>Example Feed</title>
+        <link>https://example.com/</link>
+        <description>Example feed description</description>
+        <item><title>Example item</description></item>
+    </channel></rss>"#;
+
+    let result = parser::parse(rss.as_bytes());
+    assert!(matches!(result, Err(ParseFeedError::XmlReader(_))), "expected XML reader error, got {result:?}");
+}
+
+#[test]
+fn test_rss2_empty_and_missing_item_titles_are_accepted() {
+    let rss = r#"<rss version="2.0"><channel>
+        <title>Example Feed</title>
+        <link>https://example.com/</link>
+        <description>Example feed description</description>
+        <item><title/><description>Entry with an empty title</description></item>
+        <item><description>Entry without a title</description></item>
+    </channel></rss>"#;
+
+    let feed = parser::parse(rss.as_bytes()).unwrap();
+    assert_eq!(feed.entries.len(), 2);
+    assert!(feed.entries.iter().all(|entry| entry.title.is_none()));
+}
 
 // Basic example from various sources (Wikipedia etc).
 #[test]

@@ -364,7 +364,13 @@ impl<'a, R: BufRead> Element<'a, R> {
 
     /// Collect the content (text or children) of this node and return it as a `String` otherwise `None`.
     pub(crate) fn content_as_text(&self) -> Option<String> {
-        self.source.content(self.depth + 1).ok().filter(|content| !content.is_empty())
+        self.try_content_as_text().ok().flatten()
+    }
+
+    /// Collect nonempty text or return the XML reader error.
+    pub(crate) fn try_content_as_text(&self) -> XmlResult<Option<String>> {
+        let content = self.source.content(self.depth + 1)?;
+        Ok((!content.is_empty()).then_some(content))
     }
 
     /// Returns the namespace + tag name for this element
