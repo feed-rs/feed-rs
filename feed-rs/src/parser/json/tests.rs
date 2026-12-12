@@ -173,3 +173,17 @@ fn test_images() {
         "https://www.manton.org/uploads/2020/f53a913d74_banner.jpg"
     );
 }
+
+// Verifies that an item whose only media is a banner_image still results in a media object
+// Regression test: the banner is stored as a thumbnail, which did not count when deciding whether to emit the media object
+#[test]
+fn test_banner_image_only() {
+    let json = r#"{"version": "https://jsonfeed.org/version/1.1", "title": "Feed",
+        "items": [{"id": "1", "content_text": "text", "banner_image": "https://example.com/banner.jpg"}]}"#;
+    let actual = parser::parse(json.as_bytes()).unwrap();
+
+    let media = &actual.entries[0].media;
+    assert_eq!(media.len(), 1, "{media:?}");
+    assert_eq!(media[0].thumbnails.len(), 1);
+    assert_eq!(media[0].thumbnails[0].image.uri, "https://example.com/banner.jpg");
+}
