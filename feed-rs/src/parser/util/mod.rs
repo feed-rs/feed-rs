@@ -235,12 +235,11 @@ pub(crate) fn uuid_gen() -> String {
 // Adds the fractional seconds if present
 fn parse_npt_add_frac_sec(duration: Duration, captures: Captures) -> Duration {
     if let Some(frac) = captures.name("f") {
-        let frac = frac.as_str();
-        let denom = 10f32.powi(frac.len() as i32);
-
-        // The capture is ASCII digits so parsing should fail, but default to zero rather than panic
-        let num = frac.parse::<f32>().unwrap_or_default();
-        let millis = (1000f32 * (num / denom)) as u64;
+        // Take the first three digits (padded with zeros) as milliseconds. Integer arithmetic avoids the f32 rounding
+        // that turned e.g. ".251" into 250ms, and long fractions that overflowed to NaN and were dropped.
+        // The capture is ASCII digits only, so subtracting b'0' cannot underflow.
+        let digits = frac.as_str().as_bytes();
+        let millis = (0..3).fold(0u64, |acc, i| acc * 10 + digits.get(i).map_or(0, |d| u64::from(d - b'0')));
 
         duration.add(Duration::from_millis(millis))
     } else {
