@@ -61,6 +61,19 @@ fn test_parse_npt() {
     assert_eq!(parse_npt("123.45").unwrap(), Duration::from_millis(123450));
 }
 
+// Verify fractional seconds are converted exactly rather than via f32, which rounded some values down by a millisecond
+#[test]
+fn test_parse_npt_fraction_precision() {
+    assert_eq!(parse_npt("1.251"), Some(Duration::from_millis(1251)));
+    assert_eq!(parse_npt("0.506"), Some(Duration::from_millis(506)));
+    assert_eq!(parse_npt("0:00:01.511"), Some(Duration::from_millis(1511)));
+    assert_eq!(parse_npt("2.5"), Some(Duration::from_millis(2500)));
+
+    // Digits beyond milliseconds are truncated, however many there are
+    assert_eq!(parse_npt("1.2519"), Some(Duration::from_millis(1251)));
+    assert_eq!(parse_npt(&format!("1.{}", "9".repeat(50))), Some(Duration::from_millis(1999)));
+}
+
 // Verify NPT times which overflow u64 are dropped rather than causing a panic
 #[test]
 fn test_parse_npt_overflow() {
