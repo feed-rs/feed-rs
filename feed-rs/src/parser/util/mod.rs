@@ -149,8 +149,8 @@ pub(crate) fn parse_person_name_email(raw: &str) -> Person {
             email = Some(email_group.as_str().trim().to_string());
 
             // The remainder of the string is considered to be the name, but it might be present as a prefix or suffix, so we retain the longest one as the name
-            let prefix = captures.name("prefix").map_or_else(|| "", |m| m.as_str().trim());
-            let suffix = captures.name("suffix").map_or_else(|| "", |m| m.as_str().trim());
+            let prefix = captures.name("prefix").map_or("", |m| m.as_str().trim());
+            let suffix = captures.name("suffix").map_or("", |m| m.as_str().trim());
             let mut name_str = (if prefix.len() > suffix.len() { prefix } else { suffix }).to_string();
             name_str.retain(|c| !EMAIL_DELIM.contains(&c));
             let name_str = name_str.trim();

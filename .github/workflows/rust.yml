@@ -1,12 +1,16 @@
 name: CI
 
-on: push
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   test:
+    # Only run on 'edited' if the base branch actually changed (ignores title/description edits)
+    if: github.event.action != 'edited' || github.event.changes.base != null
     name: Test (${{ matrix.toolchain }}, ${{ matrix.features }})
     runs-on: ubuntu-latest
     strategy:
@@ -15,7 +19,7 @@ jobs:
         toolchain:
           # Test stable + version used in freedesktop sdk - tracks https://gitlab.com/freedesktop-sdk/freedesktop-sdk/-/blob/master/elements/include/rust-source.yml
           - stable
-          - 1.96.1
+          - 1.100.1
         features:
           - ""
           - "--all-features"
@@ -35,6 +39,7 @@ jobs:
         run: cargo test ${{ matrix.features }}
 
   quality:
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     strategy:
       matrix:
