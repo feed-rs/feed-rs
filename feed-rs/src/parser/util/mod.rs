@@ -149,8 +149,8 @@ pub(crate) fn parse_person_name_email(raw: &str) -> Person {
             email = Some(email_group.as_str().trim().to_string());
 
             // The remainder of the string is considered to be the name, but it might be present as a prefix or suffix, so we retain the longest one as the name
-            let prefix = captures.name("prefix").map_or_else(|| "", |m| m.as_str().trim());
-            let suffix = captures.name("suffix").map_or_else(|| "", |m| m.as_str().trim());
+            let prefix = captures.name("prefix").map_or("", |m| m.as_str().trim());
+            let suffix = captures.name("suffix").map_or("", |m| m.as_str().trim());
             let mut name_str = (if prefix.len() > suffix.len() { prefix } else { suffix }).to_string();
             name_str.retain(|c| !EMAIL_DELIM.contains(&c));
             let name_str = name_str.trim();
@@ -227,6 +227,24 @@ pub(crate) fn parse_npt(text: &str) -> Option<Duration> {
     None
 }
 
+/// Parses an `<itunes:duration>`, which Apple allows as `HH:MM:SS`, `H:MM:SS`, `MM:SS`, `M:SS` or a number of seconds.
+/// NPT (see [`parse_npt`]) covers all of these except `MM:SS` and `M:SS`, which it would read as just the minutes, taken as seconds.
+pub(crate) fn parse_itunes_duration(text: &str) -> Option<Duration> {
+    static MMSS: OnceLock<Regex> = OnceLock::new();
+    let mmss = MMSS.get_or_init(|| {
+        // Anchored so that H:MM:SS is left to parse_npt; ASCII digits only, as in parse_npt
+        Regex::new(r"^(?P<m>[0-9]+):(?P<s>[0-9]{2})$").unwrap()
+    });
+    let text = text.trim();
+    if let Some(captures) = mmss.captures(text) {
+        // Clamp to reasonable values, as parse_npt does
+        let seconds = captures["s"].parse::<u64>().unwrap_or(0).clamp(0, 59);
+        let minutes = captures["m"].parse::<u64>().unwrap_or(0).clamp(0, u32::MAX as u64);
+        return Some(Duration::from_secs(minutes * 60 + seconds));
+    }
+    parse_npt(text)
+}
+
 /// Generates a new UUID.
 pub(crate) fn uuid_gen() -> String {
     Uuid::new_v4().to_string()
@@ -235,12 +253,11 @@ pub(crate) fn uuid_gen() -> String {
 // Adds the fractional seconds if present
 fn parse_npt_add_frac_sec(duration: Duration, captures: Captures) -> Duration {
     if let Some(frac) = captures.name("f") {
-        let frac = frac.as_str();
-        let denom = 10f32.powi(frac.len() as i32);
-
-        // The capture is ASCII digits so parsing should fail, but default to zero rather than panic
-        let num = frac.parse::<f32>().unwrap_or_default();
-        let millis = (1000f32 * (num / denom)) as u64;
+        // Take the first three digits (padded with zeros) as milliseconds. Integer arithmetic avoids the f32 rounding
+        // that turned e.g. ".251" into 250ms, and long fractions that overflowed to NaN and were dropped.
+        // The capture is ASCII digits only, so subtracting b'0' cannot underflow.
+        let digits = frac.as_str().as_bytes();
+        let millis = (0..3).fold(0u64, |acc, i| acc * 10 + digits.get(i).map_or(0, |d| u64::from(d - b'0')));
 
         duration.add(Duration::from_millis(millis))
     } else {

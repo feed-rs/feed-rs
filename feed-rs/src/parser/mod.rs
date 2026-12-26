@@ -82,12 +82,17 @@ impl Error for ParseFeedError {
 pub enum ParseErrorKind {
     /// Could not find the expected root element (e.g. "channel" for RSS 2, a JSON node etc.)
     NoFeedRoot,
+
     /// The content type is unsupported, and we cannot parse the value into a known representation
     UnknownMimeType { position: u64, mime: String },
+
     /// Required content within the source was not found e.g. the XML child text element for a "content" element
+    /// This used to be used, but plenty of feeds break when enforcing it so its no longer detected and returned. Instead, the parser just returns a None.
     MissingContent { position: u64, reference: &'static str },
+
     /// Unknown enum variant
     UnknownEnumVariant { position: u64, reference: String },
+
     /// Unexpected state
     IllegalState { position: u64, reference: String },
 }

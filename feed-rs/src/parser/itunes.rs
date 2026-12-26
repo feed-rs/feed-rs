@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::model::{Category, Feed, Image, MediaCredit, MediaObject, MediaRating, MediaThumbnail, Person};
 use crate::parser::atom;
-use crate::parser::util::{if_some_then, parse_npt};
+use crate::parser::util::{if_some_then, parse_itunes_duration};
 use crate::parser::{ParseFeedResult, common};
 use crate::xml::{Element, NS};
 
@@ -89,7 +89,7 @@ fn handle_category<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Ca
 
 // Handles <itunes:duration>
 fn handle_duration<R: BufRead>(element: Element<R>) -> Option<Duration> {
-    element.content_as_text().and_then(|text| parse_npt(&text))
+    element.content_as_text().and_then(|text| parse_itunes_duration(&text))
 }
 
 // Handles <itunes:explicit> by mapping to {true|false} and wrapping in MediaRating instance

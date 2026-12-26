@@ -61,6 +61,19 @@ fn test_parse_npt() {
     assert_eq!(parse_npt("123.45").unwrap(), Duration::from_millis(123450));
 }
 
+// Verify fractional seconds are converted exactly rather than via f32, which rounded some values down by a millisecond
+#[test]
+fn test_parse_npt_fraction_precision() {
+    assert_eq!(parse_npt("1.251"), Some(Duration::from_millis(1251)));
+    assert_eq!(parse_npt("0.506"), Some(Duration::from_millis(506)));
+    assert_eq!(parse_npt("0:00:01.511"), Some(Duration::from_millis(1511)));
+    assert_eq!(parse_npt("2.5"), Some(Duration::from_millis(2500)));
+
+    // Digits beyond milliseconds are truncated, however many there are
+    assert_eq!(parse_npt("1.2519"), Some(Duration::from_millis(1251)));
+    assert_eq!(parse_npt(&format!("1.{}", "9".repeat(50))), Some(Duration::from_millis(1999)));
+}
+
 // Verify NPT times which overflow u64 are dropped rather than causing a panic
 #[test]
 fn test_parse_npt_overflow() {
@@ -74,6 +87,26 @@ fn test_parse_npt_overflow() {
     // npt-sec values that do not fit in a u64, plus the largest valid value
     assert_eq!(parse_npt("99999999999999999999999"), Some(Duration::from_nanos(0)));
     assert_eq!(parse_npt(u64::MAX.to_string().as_str()), Some(Duration::from_secs(u64::MAX)));
+}
+
+// Verify every <itunes:duration> form Apple allows, including MM:SS and M:SS which NPT lacks
+// Regression test: "26:53" was parsed by parse_npt as 26 seconds
+#[test]
+fn test_parse_itunes_duration() {
+    assert_eq!(parse_itunes_duration("26:53"), Some(Duration::from_secs(26 * 60 + 53)));
+    assert_eq!(parse_itunes_duration("5:00"), Some(Duration::from_secs(300)));
+    assert_eq!(parse_itunes_duration("00:59"), Some(Duration::from_secs(59)));
+    assert_eq!(parse_itunes_duration("90:00"), Some(Duration::from_secs(5400)));
+    assert_eq!(parse_itunes_duration(" 16:11\n"), Some(Duration::from_secs(16 * 60 + 11)));
+    assert_eq!(parse_itunes_duration("1:02:03"), Some(Duration::from_secs(3723)));
+    assert_eq!(parse_itunes_duration("01:02:03"), Some(Duration::from_secs(3723)));
+    assert_eq!(parse_itunes_duration("754"), Some(Duration::from_secs(754)));
+    assert_eq!(parse_itunes_duration("754.5"), Some(Duration::from_millis(754500)));
+
+    // Out of range parts are clamped rather than panicking, as with parse_npt
+    assert_eq!(parse_itunes_duration("99999999999999999999999:05"), Some(Duration::from_secs(5)));
+    assert_eq!(parse_itunes_duration("1:75"), Some(Duration::from_secs(60 + 59)));
+    assert_eq!(parse_itunes_duration("\u{661}:\u{660}\u{662}"), None);
 }
 
 // Verify NPT times containing non-ASCII (Unicode) digits are handled without a panic
