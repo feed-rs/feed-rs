@@ -19,7 +19,7 @@ jobs:
         toolchain:
           # Test stable + version used in freedesktop sdk - tracks https://gitlab.com/freedesktop-sdk/freedesktop-sdk/-/blob/master/elements/include/rust-source.yml
           - stable
-          - 1.96.1
+          - 1.100.1
         features:
           - ""
           - "--all-features"
