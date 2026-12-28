@@ -78,7 +78,7 @@ impl<R: BufRead> ElementSource<R> {
                         current_depth += 1;
 
                         // Append element start to the buffer
-                        append_element_start(&mut buffer, name, attributes);
+                        append_element_start(&mut buffer, name, attributes, escape_text);
                     }
 
                     XmlEvent::Text(text) => {
@@ -390,7 +390,7 @@ impl<'a, R: BufRead> Element<'a, R> {
 impl<'a, R: BufRead> Debug for Element<'a, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut buffer = String::new();
-        append_element_start(&mut buffer, &self.name, &self.attributes);
+        append_element_start(&mut buffer, &self.name, &self.attributes, true);
         writeln!(f, "{}", buffer)
     }
 }
@@ -574,14 +574,19 @@ fn append_element_end(buffer: &mut String, name: &str) {
 }
 
 // Appends an element-start to the buffer
-fn append_element_start(buffer: &mut String, name: &str, attributes: &[NameValue]) {
+// Attribute values were unescaped when parsed, so quotes are always escaped again to keep them from ending the value early
+fn append_element_start(buffer: &mut String, name: &str, attributes: &[NameValue], escape_text: bool) {
     buffer.push('<');
     buffer.push_str(name);
     for attr in attributes {
         buffer.push(' ');
         buffer.push_str(attr.name.as_str());
         buffer.push_str("=\"");
-        buffer.push_str(attr.value.as_str());
+        if escape_text {
+            buffer.push_str(&quick_xml::escape::minimal_escape(attr.value.as_str()).replace('"', "&quot;"));
+        } else {
+            buffer.push_str(&attr.value.replace('"', "&quot;"));
+        }
         buffer.push('"');
     }
     buffer.push('>');
