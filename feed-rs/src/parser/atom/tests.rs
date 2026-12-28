@@ -789,3 +789,28 @@ fn test_xml_escaped_content() {
         r#"<p>Use &lt;div> and a &lt; b</p>"#
     );
 }
+
+// Verify attribute values are escaped when xhtml is converted back to a string
+#[test]
+fn test_xhtml_attribute_escaping() {
+    let data = r#"
+        <feed xmlns="http://www.w3.org/2005/Atom">
+            <title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><b title="The &quot;best&quot; cat">Cat</b></div></title>
+            <id>https://example.com/</id>
+            <updated>2024-05-08T00:00:00Z</updated>
+            <entry>
+                <title>Post</title>
+                <id>https://example.com/post</id>
+                <updated>2024-05-08T00:00:00Z</updated>
+                <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><img src="/cat?a=1&amp;b=2" alt="The &quot;best&quot; cat, 1 &lt; 2"></img></div></content>
+            </entry>
+        </feed>
+        "#;
+
+    let actual = parser::Builder::new().sanitize_content(false).build().parse(data.as_bytes()).unwrap();
+    assert_eq!(actual.title.unwrap().content, r#"<b title="The &quot;best&quot; cat">Cat</b>"#);
+    assert_eq!(
+        actual.entries[0].content.as_ref().unwrap().body.as_ref().unwrap(),
+        r#"<img src="/cat?a=1&amp;b=2" alt="The &quot;best&quot; cat, 1 &lt; 2"></img>"#
+    );
+}
