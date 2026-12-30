@@ -818,6 +818,21 @@ fn test_itunes_episode_season() {
     assert_eq!(media_obj.episode, Some(Episode { display: None, number: 7.0 }));
 }
 
+// The language of a transcript is optional, and can differ between the transcripts of an episode
+#[test]
+fn test_podcast_transcript_language() {
+    let test_data = r#"<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>t</title><item>
+        <title>Episode 1</title>
+        <podcast:transcript url="https://example.com/1.en.vtt" type="text/vtt" language="en-us" rel="captions" />
+        <podcast:transcript url="https://example.com/1.es.vtt" type="text/vtt" language="es" />
+        <podcast:transcript url="https://example.com/1.txt" type="text/plain" />
+        </item></channel></rss>"#;
+    let actual = parser::parse(test_data.as_bytes()).unwrap();
+
+    let languages: Vec<Option<&str>> = actual.entries[0].media[0].transcripts.iter().map(|t| t.language.as_deref()).collect();
+    assert_eq!(languages, vec![Some("en-us"), Some("es"), None]);
+}
+
 // Verifies we correctly extract podcast namespace items
 #[test]
 fn test_podcast_items() {

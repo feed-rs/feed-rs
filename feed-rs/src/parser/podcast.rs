@@ -62,7 +62,7 @@ fn handle_transcript<R: BufRead>(element: Element<R>) -> Option<Transcript> {
             return Some(Transcript {
                 url,
                 content_type,
-                language: None,
+                language: element.attr_value("language"),
                 rel: element.attr_value("rel"),
             });
         }
