@@ -35,21 +35,24 @@ pub(crate) fn handle_podcast_item_element<R: BufRead>(element: Element<R>, media
 
 // Handles <podcast:person>
 fn handle_person<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<PodcastPerson>> {
-    if let Some(role) = element.attr_value("role") {
-        let role = Role::parse(element.buffer_pos, &role)?;
-        if let Some(name) = element.content_as_text() {
-            return Ok(Some(PodcastPerson {
-                name,
-                role,
-                group: element
-                    .attr_value("group")
-                    .map(|g| Group::parse(element.buffer_pos, &g))
-                    .transpose()?
-                    .unwrap_or_default(),
-                img: element.attr_value("img").and_then(|img| Url::parse(&img).ok()),
-                href: element.attr_value("href").and_then(|href| Url::parse(&href).ok()),
-            }));
-        }
+    // The spec states that "host" is assumed if the role is missing
+    let role = element
+        .attr_value("role")
+        .map(|role| Role::parse(element.buffer_pos, &role))
+        .transpose()?
+        .unwrap_or(Role::Host);
+    if let Some(name) = element.content_as_text() {
+        return Ok(Some(PodcastPerson {
+            name,
+            role,
+            group: element
+                .attr_value("group")
+                .map(|g| Group::parse(element.buffer_pos, &g))
+                .transpose()?
+                .unwrap_or_default(),
+            img: element.attr_value("img").and_then(|img| Url::parse(&img).ok()),
+            href: element.attr_value("href").and_then(|href| Url::parse(&href).ok()),
+        }));
     }
 
     Ok(None)

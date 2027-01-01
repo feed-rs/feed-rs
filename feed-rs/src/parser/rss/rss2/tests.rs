@@ -914,6 +914,34 @@ fn test_podcast_items() {
     }
 }
 
+// Verifies that a podcast:person without a role is treated as a host
+#[test]
+fn test_podcast_person_without_role() {
+    let source = r#"<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>Example Podcast</title>
+    <podcast:person>Jane Doe</podcast:person>
+    <item>
+      <title>Example Episode</title>
+      <podcast:transcript url="https://example.com/episode.vtt" type="text/vtt" />
+      <podcast:person>Jane Doe</podcast:person>
+    </item>
+  </channel>
+</rss>"#;
+    let feed = parser::parse(source.as_bytes()).unwrap();
+
+    let expected = [PodcastPerson {
+        name: "Jane Doe".into(),
+        role: Role::Host,
+        group: Group::Cast,
+        img: None,
+        href: None,
+    }];
+    assert_eq!(expected, feed.people.as_slice());
+    assert_eq!(expected, feed.entries[0].media[0].people.as_slice());
+}
+
 // Verify we handle MediaRSS objects correctly
 #[test]
 fn test_peertube_mediarss() {
