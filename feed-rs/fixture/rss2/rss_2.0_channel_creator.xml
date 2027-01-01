@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Studio notes</title>
+    <link>https://example.org/</link>
+    <description>Notes from the studio</description>
+    <dc:creator>Maya Chen</dc:creator>
+    <dc:creator><![CDATA[River & Reed]]></dc:creator>
+    <managingEditor>editor@example.org (Zoe Park)</managingEditor>
+    <item>
+      <title>First post</title>
+      <guid>https://example.org/first</guid>
+      <dc:creator>Jo Hall</dc:creator>
+    </item>
+  </channel>
+</rss>
