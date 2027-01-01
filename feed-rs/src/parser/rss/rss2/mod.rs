@@ -50,6 +50,8 @@ fn handle_channel<R: BufRead>(parser: &Parser, channel: Element<R>) -> ParseFeed
 
             (NS::RSS, "webMaster") => if_some_then(handle_contact("webMaster", child), |person| feed.contributors.push(person)),
 
+            (NS::DublinCore, "creator") => if_some_then(handle_contact("creator", child), |person| feed.authors.push(person)),
+
             (NS::RSS, "pubDate") | (NS::DublinCore, "date") => feed.published = feed.published.or_else(|| common::handle_timestamp(parser, child)),
 
             // Some feeds have "updated" instead of "lastBuildDate"
@@ -88,7 +90,7 @@ fn handle_category<R: BufRead>(element: Element<R>) -> Option<Category> {
     })
 }
 
-// Handles <author>, <managingEditor> and <webMaster>
+// Handles <author>, <dc:creator>, <managingEditor> and <webMaster>
 fn handle_contact<R: BufRead>(role: &str, element: Element<R>) -> Option<Person> {
     element.content_as_text().map(|text| Person::parse(&text).role(role))
 }
@@ -235,7 +237,7 @@ fn handle_item<R: BufRead>(parser: &Parser, element: Element<R>) -> ParseFeedRes
 
             (NS::Content, "encoded") => entry.content = handle_content_encoded(child)?,
 
-            (NS::DublinCore, "creator") => if_some_then(child.content_as_text(), |name| entry.authors.push(Person::parse(&name).role("creator"))),
+            (NS::DublinCore, "creator") => if_some_then(handle_contact("creator", child), |person| entry.authors.push(person)),
 
             // iTunes elements populate the corresponding MediaObject
             (NS::Itunes, _) => handle_itunes_item_element(child, &mut itunes_media_obj)?,

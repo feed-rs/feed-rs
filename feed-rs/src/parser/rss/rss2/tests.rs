@@ -1049,6 +1049,19 @@ fn test_volpeon_hybrid_rss_atom() {
     assert_eq!(entry1.updated, Some(crate::parser::tests::zoned_utc(2024, 7, 1, 0, 0, 0)));
 }
 
+#[test]
+fn test_channel_dc_creator() {
+    let test_data = test::fixture_as_string("rss2/rss_2.0_channel_creator.xml");
+    let actual = parser::parse(test_data.as_bytes()).unwrap();
+
+    assert_eq!(
+        actual.authors,
+        [Person::parse("Maya Chen").role("creator"), Person::parse("River & Reed").role("creator")]
+    );
+    assert_eq!(actual.contributors, [Person::parse("editor@example.org (Zoe Park)").role("managingEditor")]);
+    assert_eq!(actual.entries[0].authors, [Person::parse("Jo Hall").role("creator")]);
+}
+
 // The channel accepts the same DublinCore and Atom dates as an item
 #[test]
 fn test_channel_dc_date_and_atom_updated() {
