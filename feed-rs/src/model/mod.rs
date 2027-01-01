@@ -773,9 +773,13 @@ pub struct MediaObject {
 }
 
 impl MediaObject {
-    // Checks if this object has been populated with any content (e.g. iTunes, Podcast etc.)
+    // Checks if this object has been populated with anything (e.g. iTunes, Podcast etc.)
     pub(crate) fn is_not_empty(&self) -> bool {
-        self.title.is_some() || self.description.is_some() || !self.content.is_empty() || !self.texts.is_empty() || !self.transcripts.is_empty()
+        let empty = MediaObject {
+            source: self.source.clone(),
+            ..Default::default()
+        };
+        *self != empty
     }
 
     // Creates a new instance with the nominated source
