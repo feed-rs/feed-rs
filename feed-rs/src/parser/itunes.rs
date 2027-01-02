@@ -121,8 +121,13 @@ fn handle_owner<R: BufRead>(element: Element<R>) -> ParseFeedResult<Option<Perso
         }
     }
 
-    Ok(if let (Some(email), Some(name)) = (email, name) {
-        Some(Person::parse(&name).email(&email).role("owner"))
+    // Need either a name or an email
+    Ok(if name.is_some() || email.is_some() {
+        let mut person = name.map_or_else(Person::empty, |name| Person::parse(&name));
+        if let Some(email) = email {
+            person = person.email(&email);
+        }
+        Some(person.role("owner"))
     } else {
         None
     })

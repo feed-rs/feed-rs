@@ -1129,3 +1129,33 @@ fn test_empty_itunes_field() {
     // Worked in 3.0.0; fails in 3.1.0 with ParseError(MissingContent { ..., reference: "text" })
     parser::parse(&rss[..]).unwrap();
 }
+
+// Verifies an <itunes:owner> with only a name or only an email is kept
+#[test]
+fn test_itunes_owner_name_or_email() {
+    let parse_contributors = |owner: &str| {
+        let rss = format!(
+            r#"<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Example Podcast</title>
+    <itunes:owner>{owner}</itunes:owner>
+  </channel>
+</rss>"#
+        );
+        parser::parse(rss.as_bytes()).unwrap().contributors
+    };
+
+    assert_eq!(
+        parse_contributors("<itunes:name>Ann</itunes:name>"),
+        vec![Person::empty().name("Ann").role("owner")]
+    );
+    assert_eq!(
+        parse_contributors("<itunes:email>ann@example.com</itunes:email>"),
+        vec![Person::empty().email("ann@example.com").role("owner")]
+    );
+    assert_eq!(
+        parse_contributors("<itunes:name>Ann</itunes:name><itunes:email>ann@example.com</itunes:email>"),
+        vec![Person::empty().name("Ann").email("ann@example.com").role("owner")]
+    );
+    assert!(parse_contributors("").is_empty());
+}
